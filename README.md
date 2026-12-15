@@ -3,7 +3,9 @@
 A fully offline program that reads an AncestryDNA or 23andMe raw data file (.txt, .csv or .zip) and produces a
 plain-language, printable health marker report. Your DNA never leaves your computer.
 
-DNA Decrypt is free. If it helped you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/ordoleonum).
+**Website: [k4nza.com/dna-decrypt](https://www.k4nza.com/dna-decrypt/)** · **[Download](https://github.com/ordoleonum/DNA-Decrypt/releases/latest)**
+
+DNA Decrypt is free. If it helped you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/k4nza).
 
 > **Important:** DNA Decrypt is for education only. It is not medical advice, a medical device or a diagnostic test.
 > Consumer DNA chips miss most variants and can misread rare ones, and the interpretations have not been reviewed by
