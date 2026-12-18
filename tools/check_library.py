@@ -49,6 +49,13 @@ if len(ids)!=len(set(ids)): errs.append('a 23andMe probe ID is listed twice')
 for r,e in i23.items():
     if not e['ids'] or not isinstance(e['swap'],bool) or not isinstance(e['rareTwoCopy'],bool): errs.append('bad indel23andMe entry '+r)
 if ind & set(lib.get('positions') or {}): errs.append('a D/I position has a position-matching entry')
+# Chip coverage and references (added 2026-12): every entry says which chips lack it and links to lookup pages
+CHIPS={'AncestryDNA','23andMe v5'}
+for x in lib['markers']+lib['composites']:
+    if not isinstance(x.get('notOn'),list) or set(x['notOn'])-CHIPS: errs.append('bad notOn '+x['id'])
+    if not x.get('refs') or any(not r.get('label') or not r.get('url','').startswith('https://') for r in x['refs']): errs.append('bad refs '+x['id'])
+for c in lib['composites']:
+    if not isinstance(c.get('sources'),list): errs.append('bad sources '+c['id'])
 rs=collections.Counter(m['rsid'] for m in lib['markers'])
 errs+=['duplicate rsid '+r for r,c in rs.items() if c>1]
 print(f"Library: {len(lib['markers'])} markers + {len(lib['composites'])} composites; structural errors: {len(errs)}")
