@@ -5,6 +5,9 @@ plain-language, printable health marker report. Your DNA never leaves your compu
 
 **Website: [k4nza.com/dna-decrypt](https://www.k4nza.com/dna-decrypt/)** · **[Download](https://github.com/ordoleonum/DNA-Decrypt/releases/latest)**
 
+> **Using version 0.1.3 with a 23andMe file? Please update.** Version 0.1.3 could wrongly report two copies of the
+> BRCA1 185delAG or 5382insC variant on 23andMe files. This was fixed in 0.1.4. [Download the latest version](https://github.com/ordoleonum/DNA-Decrypt/releases/latest).
+
 DNA Decrypt is free. If it helped you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/k4nza).
 
 > **Important:** DNA Decrypt is for education only. It is not medical advice, a medical device or a diagnostic test.
@@ -37,7 +40,11 @@ DNA Decrypt is free. If it helped you, you can [buy me a coffee on Ko-fi](https:
 
 The .exe is signed with a free self-signed certificate (publisher "ordoleonum"), which shows the file has not been
 changed since it was built. Windows does not recognize self-signed publishers, so SmartScreen may still warn on
-first run: click "More info", then "Run anyway".
+first run: click "More info", then "Run anyway". Each release lists SHA256 checksums; to check your download, run
+`Get-FileHash .\DNA-Decrypt.exe` in PowerShell and compare.
+
+DNA Decrypt never goes online, so it cannot check for updates by itself. The bottom of every page shows its version
+and build date, and once a copy is more than 3 months old the first screen suggests checking for a newer version.
 
 ### Getting your raw data
 - **AncestryDNA:** sign in, open the DNA section, go to your DNA settings and choose "Download DNA data". Ancestry
@@ -66,8 +73,9 @@ scan is skipped for them. If something looks wrong, please open an issue (withou
 **Is it really free?** Yes. There are no accounts, ads or paid features.
 
 ## How it keeps your data private
-`DNA-Decrypt.exe` opens the app in its own Edge (or Chrome) window with a private profile, no extensions, and all
-network traffic blocked. The page itself also has a Content-Security-Policy that forbids any network connection.
+`DNA-Decrypt.exe` opens the app in its own Edge (or Chrome, Brave or Vivaldi) window with a private profile, no
+extensions, and all network traffic blocked. If none of these browsers is installed, it explains what changes and
+asks before opening the report in your default browser. The page itself also has a Content-Security-Policy that forbids any network connection.
 (`DNA-Health-Report.html` has the same page protection when opened in a browser on Mac or Linux.)
 
 # For developers
@@ -227,13 +235,19 @@ then `tools/count_pages.ps1 -Html <report.html> -Out <report.pdf>`.
 1. If you changed markers: `python library/build_library.py` (needs Python) to regenerate `markers.json` and the review CSV.
 2. `powershell -ExecutionPolicy Bypass -File build_exe.ps1` (Windows) assembles `dist/DNA-Health-Report.html` from
    the source files below and compiles `dist/DNA-Decrypt.exe` with the C# compiler built into Windows.
-3. To release: create a new GitHub release and attach both files from `dist/`. The `dist/` folder is not kept in git.
+3. To release: set the new number in `VERSION` (the only place it is kept) and in the README's Status line, commit,
+   then push a tag: `git tag v0.1.6` and `git push origin v0.1.6`. GitHub Actions (`.github/workflows/release.yml`)
+   checks the tag matches `VERSION`, runs the tests, builds and signs both files, and creates a **draft** release with
+   them and `SHA256SUMS.txt`. Write the notes and press Publish. The `dist/` folder is not kept in git.
+   Every pull request also builds an unsigned .exe on Windows, so build problems show up before release.
 
 Signing: `tools/make_signing_cert.ps1` creates (once) a free self-signed code-signing certificate for "CN=ordoleonum"
 in your Windows user certificate store and exports its public part to `dist/ordoleonum-codesign.cer`. From then on
 `build_exe.ps1` signs and timestamps the .exe automatically. This proves the file is unchanged since signing; it does
 not remove the SmartScreen warning (that needs a paid code-signing certificate). The private key stays in
-your Windows account and cannot be exported, so builds from another computer are unsigned.
+your Windows account and cannot be exported, so builds from another computer are unsigned. For signed builds in
+GitHub Actions, run `tools/make_signing_cert.ps1 -ForCI` once: it makes an exportable certificate and tells you
+which two repository secrets to add. Without those secrets, release drafts are built unsigned and say so.
 
 The app's source is in `app/`: `page.html` (layout, with `{{STYLES}}`, `{{LIBRARY}}`, `{{ENGINE}}`, `{{ZIP}}` and
 `{{APP}}` placeholders), `styles.css`, `app.js` (interface; app settings are in its `CONFIG` block) and `zip.js`

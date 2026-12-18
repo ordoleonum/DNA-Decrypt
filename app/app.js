@@ -1,10 +1,18 @@
 (function () {
   'use strict';
+  /* Version and build date are filled in by build_exe.ps1 from the VERSION file and the last commit's date. */
+  function metaValue(name, fallback) {
+    var m = document.querySelector('meta[name="' + name + '"]'), v = m && m.getAttribute('content');
+    return v && v.indexOf('{{') < 0 ? v : fallback;
+  }
   /* ---- Configuration: change these before release ---- */
   var CONFIG = {
     appName: 'DNA Decrypt',
     company: 'DNA Decrypt',
-    version: 'v0.1.5',
+    version: 'v' + metaValue('app-version', 'dev'),
+    buildDate: metaValue('app-build-date', ''),
+    updatePlaces: 'k4nza.com/dna-decrypt or github.com/ordoleonum/DNA-Decrypt/releases',
+    staleAfterDays: 90,         // after this many days, step 1 suggests checking for a newer version
     showUnverifiedFlag: true,   // set to false once interpretations have had expert review
     minMarkers: 5,
     minRows: 5000
@@ -45,6 +53,22 @@
   each('[data-company]', function (n) { n.textContent = CONFIG.company; });
   each('[data-version]', function (n) { n.textContent = CONFIG.version; });
   document.title = CONFIG.appName;
+  showVersionInfo();
+
+  /* ---- Update notice. The app never goes online, so it can only say how old this copy is and where to look. ---- */
+  function showVersionInfo() {
+    var built = /^\d{4}-\d{2}-\d{2}$/.test(CONFIG.buildDate) ? Date.parse(CONFIG.buildDate + 'T00:00:00Z') : NaN;
+    var line = $('updLine');
+    if (line) line.textContent = (isNaN(built) ? '' : 'Built ' + CONFIG.buildDate + '. ') + 'Check for newer versions at ' + CONFIG.updatePlaces + '.';
+    var days = (Date.now() - built) / 86400000;
+    var note = $('updNote');
+    if (note && !isNaN(built) && days > CONFIG.staleAfterDays) {
+      note.textContent = 'This copy of ' + CONFIG.appName + ' (' + CONFIG.version + ') was built on ' + CONFIG.buildDate +
+        ', more than ' + Math.floor(CONFIG.staleAfterDays / 30) + ' months ago. A newer version with fixes may be available. ' +
+        'To check, open ' + CONFIG.updatePlaces + ' in your web browser.';
+      note.hidden = false;
+    }
+  }
 
   /* ---- Steps ---- */
   function showStep(n) {
