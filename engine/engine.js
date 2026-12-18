@@ -238,6 +238,12 @@
     parsed.indel23 = lib.indel23andMe || null;
     var out = lib.markers.map(function (m) { return scoreMarker(m, parsed); });
     lib.composites.forEach(function (c) { out.push(scoreComposite(c, parsed)); });
+    /* A marker missing from the file is expected when the library says this vendor's chip does not carry it
+       (`notOn`, e.g. "AncestryDNA" or "23andMe v5"). Older libraries without `notOn` are handled as before. */
+    var notOn = {};
+    lib.markers.concat(lib.composites).forEach(function (x) { (x.notOn || []).forEach(function (chip) {
+      if (parsed.vendor && parsed.vendor !== 'Unknown' && chip.indexOf(parsed.vendor) === 0) notOn[x.id] = chip; }); });
+    out.forEach(function (r) { if (r.coverage === 'not_on_file' && notOn[r.id]) r.notOnChip = notOn[r.id]; });
     return out.concat(scanClinvar(lib, parsed));
   }
 
@@ -285,9 +291,9 @@
       return { tier: t, sections: secs };
     });
     brief.sort(function (a, b) { return TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier); });
-    function ids(cov) { return scored.filter(function (r) { return r.coverage === cov && (!lib.categories.find(function (c) { return c.id === r.category; }).sensitive || reveal.has(r.category)); }).map(function (r) { return r.name; }); }
+    function ids(cov, chipOnly) { return scored.filter(function (r) { return r.coverage === cov && (!chipOnly || r.notOnChip) && (!lib.categories.find(function (c) { return c.id === r.category; }).sensitive || reveal.has(r.category)); }).map(function (r) { return r.name; }); }
     return { libraryVersion: lib.meta.libraryVersion, summary: summary, sections: sections, tiers: tiers, doctorBrief: brief,
-      coverage: { notOnFile: ids('not_on_file'), noCall: ids('no_call'), unrecognized: ids('unrecognized'), unreliable: ids('unreliable'), notRead: ids('not_read'), withheld: ids('withheld') },
+      coverage: { notOnFile: ids('not_on_file'), notOnChip: ids('not_on_file', true), noCall: ids('no_call'), unrecognized: ids('unrecognized'), unreliable: ids('unreliable'), notRead: ids('not_read'), withheld: ids('withheld') },
       notCovered: lib.notCovered, scan: lib.clinvarScan ? { snapshot: lib.clinvarScan.meta.snapshot, variants: lib.clinvarScan.variants.length } : null };
   }
 

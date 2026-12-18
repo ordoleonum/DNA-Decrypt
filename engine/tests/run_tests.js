@@ -438,6 +438,17 @@ if (real && fs.existsSync(real)) {
     eq(res.scored.filter(r => r.kind === 'scan' && r.coverage !== 'ok').length, 0, 'every ClinVar scan position in the file matched chromosome, position and letters exactly');
   });
 }
+// Markers the library lists as left off a vendor's chip are reported as expected when missing, for that vendor only
+t('not on chip', () => {
+  const gone = lib.markers.filter(m => (m.notOn || []).includes('AncestryDNA'));
+  if (!gone.length) throw new Error('library lists no markers missing from AncestryDNA');
+  const rows = lib.markers.filter(m => !gone.includes(m) && !'DI'.includes(m.alleles.normal)).map(m => [m.rsid, keysOf(m)[0]]);
+  const a = run(ancG(rows)), b = run(ttm(rows));
+  gone.forEach(m => { eq(byId(a, m.id).coverage, 'not_on_file', m.id); eq(byId(a, m.id).notOnChip, 'AncestryDNA', m.id); eq(byId(b, m.id).notOnChip, undefined, m.id + ' 23andMe'); });
+  eq(a.report.coverage.notOnChip.length > 0, true, 'report lists them');
+  a.report.coverage.notOnChip.forEach(n => { if (!a.report.coverage.notOnFile.includes(n)) throw new Error(n + ' not in notOnFile'); });
+  eq(b.report.coverage.notOnChip.filter(n => gone.some(m => m.name === n)).length, 0, 'not listed for 23andMe');
+});
 console.log(`${passed} passed, ${failed.length} failed`);
 failed.forEach(f => console.log('  FAIL ' + f));
 process.exit(failed.length ? 1 : 0);
