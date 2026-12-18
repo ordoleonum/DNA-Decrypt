@@ -76,7 +76,8 @@ jobs:
             $signing = '**Unsigned build** (no signing certificate is set up in this repository).'
           }
           $notes = @(
-            '_Draft built by GitHub Actions from ' + $tag + ' (' + $env:GITHUB_SHA.Substring(0, 7) + '). Write the release notes here, then publish._',
+            # Parentheses matter: in PowerShell the comma binds tighter than +.
+            ('_Draft built by GitHub Actions from ' + $tag + ' (' + $env:GITHUB_SHA.Substring(0, 7) + '). Write the release notes here, then publish._'),
             '',
             '### Verify your download',
             $signing,
