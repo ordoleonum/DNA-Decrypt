@@ -801,7 +801,7 @@ NOT_COVERED=[dict(item='Rh (positive/negative)',reason='Cannot be determined rel
  dict(item='Maternal/paternal haplogroups and ancestry percentages',reason='Need a large reference panel. The "Ancestry clues" section shows a few single markers only.'),
  dict(item='Lynch syndrome genes (MLH1, MSH2, MSH6, PMS2), CDH1, most BRCA variants',reason='Arrays cover only a handful of these; a clinical panel is needed.')]
 
-META=dict(libraryVersion='0.1.5',generated=datetime.date.today().isoformat(),
+META=dict(libraryVersion='0.1.6',generated=datetime.date.today().isoformat(),
  strand='forward (GRCh37). The engine auto-flips non-palindromic genotypes reported on the opposite strand.',
  statuses=dict(normal='No variant of note',lower_risk='Lower-end genetic risk',common_variant='Common variant, small effect',notable='Worth discussing with a doctor',info='Informational'),
  noCalls=['--','00','0','0/0','-','II_missing'],

@@ -85,7 +85,7 @@ asks before opening the report in your default browser. The page itself also has
 Every push runs the engine tests and library checks automatically (`.github/workflows/tests.yml`).
 
 ## Status
-Version 0.1.5 (November 2026).
+Version 0.1.6 (December 2026).
 
 | Area | State |
 | --- | --- |
