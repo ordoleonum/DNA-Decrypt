@@ -146,6 +146,27 @@ section.cat h2 small{font-family:var(--sans);font-size:.85rem;font-weight:400;co
   .mk,.mklist.trait .mk{grid-template-columns:1fr auto auto;row-gap:2px}.mk .tx,.mk .ab{grid-column:1/-1}
   .key div,.jrow{grid-template-columns:1fr}.totop{right:14px;bottom:14px}
 }
+/* Dark mode follows the computer's setting, on screen only: printing and PDFs always use the light layout. */
+@media screen and (prefers-color-scheme:dark){
+  :root{color-scheme:dark;
+    --paper:#172228; --desk:#0e161a; --ink:#e3ebef; --muted:#9fb2bb; --line:#33454e; --line-soft:#26363e;
+    --teal:#2a8ca3; --teal-deep:#7fc6d6; --teal-wash:#173a43;
+    --ochre:#f0a65a; --ochre-bar:#d9822b; --ochre-wash:#2e2216;
+    --blue:#9db9e0; --blue-wash:#1c2738; --green:#86c9a7; --green-wash:#18291f; --slate:#b3c2ca}
+  .sheet{box-shadow:none}
+  .terms,.drop,.filecard,.key{background:#1b2830}
+  .tierhead{background:#1b2830}
+  .doctor li{border-top-color:#4a3a28}
+  .box{background:transparent}
+  .msg.err{background:#3a1c1a;border-color:#e0675d}
+  .updnote{background:#2e2216}
+  .btn{color:#fff}.btn:hover{background:#1f6f82;border-color:#1f6f82}
+  .btn:disabled{background:#33454e;border-color:#33454e;color:#8a9aa2}
+  .btn.secondary{color:var(--teal-deep)}
+  .seg label{color:var(--teal-deep)}.seg input:checked+span{color:#fff}
+  .assure svg path{fill:var(--teal-deep)}
+  .dot{background:#4f7a66}.st-info .dot{background:#6c7a82}
+}
 @page{size:letter;margin:.6in .6in .85in;
   @bottom-left{content:"For informational purposes only. Not medical advice. Discuss with your doctor.";font:8pt Arial,sans-serif;color:#444}
   @bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Arial,sans-serif;color:#444}}
