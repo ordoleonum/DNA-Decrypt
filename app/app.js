@@ -30,6 +30,8 @@
     carrier: 'Whether you carry variants for conditions such as cystic fibrosis, Tay-Sachs, PKU, hearing loss, or blood disorders such as sickle cell. Most carriers have no symptoms. This mainly matters for family planning.',
     clinvar_scan: 'An extra check against ClinVar, the US public database of disease variants. To avoid false alarms it uses only exact matches to well-reviewed "Pathogenic" variants that are common enough for DNA chips to read reliably, so it checks a short list and most people have no findings.'
   };
+  /* Shown if a new sensitive category is added to the library without a line above. The UI test fails in that case. */
+  var SENS_FALLBACK = 'Results in this group can be hard to hear, so they stay hidden unless you choose them.';
   var SHORT_LABEL = { notable: 'Discuss', common_variant: 'Common variant', lower_risk: 'Lower-end risk', normal: 'Typical', info: 'Info' };
   var SHORT = { notable: 'discuss', common_variant: 'common variant', lower_risk: 'lower-end risk', info: 'for your information' };
   var KEY = [
@@ -118,9 +120,11 @@
       catch (err) {
         var m = String(err && err.message);
         throw new Error(m === 'zip_unsupported' ? 'This .zip could not be opened here. Unzip it first, then choose the .txt file inside.' :
-          (m === 'zip_no_text' ? 'No .txt or .csv file was found inside this .zip.' : 'This file could not be read. Choose the raw data file you downloaded.'));
+          (m === 'zip_no_text' ? 'No .txt or .csv file was found inside this .zip.' :
+          (m === 'zip_encrypted' ? 'This .zip is password-protected. Unzip it with your password first, then choose the .txt file inside.' :
+          'This file could not be read. Choose the raw data file you downloaded.')));
       }
-      var res = E.analyze(lib, text, { revealCategories: [], includeDevInfo: true });
+      var res = E.analyze(lib, text, { revealCategories: [] });
       text = null;
       if (!res.parsed.format || res.parsed.rowsRead < CONFIG.minRows)
         throw new Error('This does not look like an AncestryDNA or 23andMe raw data file. Download the "raw data" file from your account (not the ancestry results or a PDF) and try again.');
@@ -145,7 +149,7 @@
     if (!sens.length) { state.reveal = []; renderReport(); showStep(4); return; }
     $('choices').innerHTML = sens.map(function (c) {
       return '<label class="choice"><input type="checkbox" value="' + esc(c.id) + '"' + (state.reveal.indexOf(c.id) >= 0 ? ' checked' : '') + '>' +
-        '<div><strong>' + esc(c.name) + '</strong><span>' + esc(SENS_TEXT[c.id] || '') + ' (' + analyzedBy(c.id) + ' markers found in your file)</span></div></label>';
+        '<div><strong>' + esc(c.name) + '</strong><span>' + esc(SENS_TEXT[c.id] || SENS_FALLBACK) + ' (' + analyzedBy(c.id) + ' markers found in your file)</span></div></label>';
     }).join('');
     syncSelectAll();
     showStep(3);
@@ -169,9 +173,10 @@
 
   /* ---- Step 4 ---- */
   function renderReport() {
-    var rep = E.buildReport(lib, state.scored, { revealCategories: state.reveal, includeDevInfo: true });
+    /* verifyLevel (for the \u2020 mark) is the only developer detail the report needs. */
+    var rep = E.buildReport(lib, state.scored, { revealCategories: state.reveal, includeDevInfo: CONFIG.showUnverifiedFlag });
     var flag = CONFIG.showUnverifiedFlag, anyFlag = false, f = state.filter;
-    function dag(v) { if (flag && v === 'inferred') { anyFlag = true; return ' <sup title="Interpretation still being reviewed">\u2020</sup>'; } return ''; }
+    function dag(v) { if (flag && v === 'inferred') { anyFlag = true; return ' <sup title="Interpretation still being reviewed" aria-hidden="true">\u2020</sup><span class="sr"> (interpretation still being reviewed)</span>'; } return ''; }
     var s = rep.summary, typical = s.normal + s.lower_risk + s.info;
     var date = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
     var h = '<div class="rhead"><div><div class="brand"><svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#0f5c6e"/><path d="M9 5c0 6 10 6 10 9s-10 3-10 9M19 5c0 6-10 6-10 9s10 3 10 9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>' + esc(CONFIG.appName) + '</div><h1 id="reportTitle">Genetic health marker report</h1></div>' +
@@ -274,7 +279,16 @@
     if (act === 'restart') { state.scored = null; location.reload(); }
   });
   $('report').addEventListener('change', function (e) {
-    if (e.target.name === 'flt') { state.name = ($('prepName') || {}).value || ''; state.filter = e.target.value; renderReport(); }
+    if (e.target.name === 'flt') {
+      /* Re-rendering replaces the whole report, so keep the filter buttons where they were on screen and keep focus on them. */
+      var tb = document.querySelector('#report .toolbar'), before = tb ? tb.getBoundingClientRect().top : null;
+      state.name = ($('prepName') || {}).value || ''; state.filter = e.target.value; renderReport();
+      var tb2 = document.querySelector('#report .toolbar');
+      if (tb2 && before != null) window.scrollBy(0, tb2.getBoundingClientRect().top - before);
+      var r = document.querySelector('#report input[name="flt"][value="' + state.filter + '"]');
+      if (r) r.focus({ preventScroll: true });
+      syncTop();
+    }
   });
   function prepareChoicesFromReport() { prepareChoices(); }
   /* Jump-to links and the floating "Top" button. The target heading gets focus so keyboard users land there too. */

@@ -258,6 +258,9 @@ The app's source is in `app/`: `page.html` (layout, with `{{STYLES}}`, `{{LIBRAR
 - Without Node: `powershell -ExecutionPolicy Bypass -File tools/test_server.ps1 -RealFile <raw data file>` then open
   `http://127.0.0.1:8765/engine/tests/run_tests.html` (add `?real=/real` to include the real-file test). Local only.
 - `node engine/cli.js <raw data file> [--reveal=all]` prints a text summary.
+- App interface: `npm install --no-save playwright-core@1`, then `node app/tests/ui_test.js`. It builds the page with
+  `tools/assemble_page.js` and clicks through it in the installed Google Chrome (set `CHROME_PATH` for Edge or another
+  copy) using a made-up sample file: opt-ins, report, filter, print layout, dark mode and .zip files. Nothing is downloaded.
 - `python tools/check_library.py [raw data file]` validates the library.
 - `python tools/verify_library.py [raw data file]` re-runs the database check (needs internet; sends only rsIDs).
   If you pass a raw data file, the report it writes contains that file's genotypes: don't commit or share it.
@@ -277,6 +280,8 @@ The app's source is in `app/`: `page.html` (layout, with `{{STYLES}}`, `{{LIBRAR
 - `engine/engine.js`          the engine (browser + Node, no dependencies, no network)
 - `engine/cli.js`             quick command-line runner
 - `engine/tests/run_tests.js` automated tests (`run_tests.html` runs them in a browser)
+- `app/tests/ui_test.js`     headless checks of the app interface in Chrome
+- `tools/assemble_page.js`    builds the single-file page the same way as `build_exe.ps1` (CI checks they match)
 - `launcher/Launcher.cs`, `launcher/app.ico`  the Windows launcher source and icon
 - `library/explanations.py`   the plain-English explanation for every marker and combined reading
 - `tools/make_signing_cert.ps1` creates the self-signed code-signing certificate used by `build_exe.ps1`
