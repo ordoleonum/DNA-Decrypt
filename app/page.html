@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="app-version" content="{{VERSION}}">
+<meta name="app-build-date" content="{{BUILD_DATE}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DNA Decrypt</title>
 <style>
@@ -31,6 +33,7 @@
 <main>
 <!-- Step 1: disclaimer -->
 <section class="sheet" data-step="1" id="s1" aria-labelledby="h1">
+  <p class="updnote noprint" id="updNote" role="note" hidden></p>
   <h1 id="h1" tabindex="-1">Before you begin</h1>
   <p class="lead">This report is for learning and for starting a conversation with your doctor. It is not medical advice.</p>
   <ul class="points">
@@ -104,7 +107,7 @@
   <div id="report"></div>
 </section>
 </main>
-<p class="pagefoot noprint">For informational purposes only. Not medical advice. <span data-app-name></span> <span data-version></span></p>
+<p class="pagefoot noprint">For informational purposes only. Not medical advice. <span data-app-name></span> <span data-version></span>.<br><span id="updLine"></span></p>
 
 <script type="application/json" id="library">{{LIBRARY}}</script>
 <script>

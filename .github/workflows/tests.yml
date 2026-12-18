@@ -31,3 +31,25 @@ jobs:
 
       - name: Library builds from source without errors
         run: python library/build_library.py
+
+      - name: Version number is kept in one place
+        run: python tools/check_version.py
+
+  # Builds the Windows program the same way a release does (unsigned), so a broken launcher or build script
+  # shows up on the pull request instead of on release day.
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build DNA-Health-Report.html and DNA-Decrypt.exe
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File build_exe.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dna-decrypt-unsigned-build
+          path: |
+            dist/DNA-Decrypt.exe
+            dist/DNA-Health-Report.html
+          retention-days: 14
