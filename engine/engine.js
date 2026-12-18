@@ -52,6 +52,8 @@
 
   function parse(text, wanted, posIndex) {
     var genotypes = Object.create(null), header = [], format = null, delim = null, rows = 0, cands = Object.create(null);
+    var alleleCols = false;
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); /* a UTF-8 byte-order mark would hide the first header line */
     var pos = 0, n = text.length;
     while (pos < n) {
       var end = text.indexOf('\n', pos); if (end === -1) end = n;
@@ -65,7 +67,10 @@
       }
       var parts = line.split(delim);
       if (delim === ',') for (var k = 0; k < parts.length; k++) parts[k] = parts[k].replace(/^"|"$/g, '');
+      /* Empty trailing columns (a stray tab or comma at the end of a line) must not change how the file is read. */
+      while (parts.length > 4 && !parts[parts.length - 1].trim()) parts.pop();
       if (parts[0].toLowerCase() === 'rsid') {
+        if (parts.length >= 5 && String(parts[3]).toLowerCase() === 'allele1') alleleCols = true;
         if (!format) format = parts.length >= 5 ? 'ancestry' : (parts.length === 4 ? 'four_column' : null);
         continue;
       }
@@ -82,17 +87,26 @@
       }
       var gt = parseGenotype(format, parts);
       gt.chr = parts[1]; gt.pos = parts[2]; /* kept so the ClinVar scan can require an exact position match */
-      genotypes[rs] = gt;
+      /* The same ID listed more than once: matching calls are fine and a call beats a no-call, but two different
+         calls mean the file cannot be trusted at this marker, so it is not read at all. */
+      var prev = genotypes[rs];
+      if (prev && !prev.conflict && !prev.noCall && !gt.noCall && sortedKey(prev.alleles) !== sortedKey(gt.alleles))
+        genotypes[rs] = { conflict: true, chr: gt.chr, pos: gt.pos };
+      else if (!prev || (prev.noCall && !gt.noCall)) genotypes[rs] = gt;
     }
     var head = header.join('\n').toLowerCase();
-    var vendor = format === 'ancestry' ? 'AncestryDNA'
+    /* A 5-column file counts as AncestryDNA only if it says so (header text or Ancestry's allele1/allele2 columns),
+       because AncestryDNA's insertion/deletion letters are trusted and other tools may use other letters. */
+    var vendor = format === 'ancestry' ? (head.indexOf('ancestry') >= 0 || alleleCols ? 'AncestryDNA' : 'Compatible 5-column file')
       : (head.indexOf('23andme') >= 0 ? '23andMe' : (format === 'four_column' ? 'Compatible 4-column file' : 'Unknown'));
     /* 23andMe only: a marker missing by rsID is taken from a row at the exact same position, but only if every letter
        is one of the marker's two expected letters (no strand flipping) and all such rows agree. */
     /* Older 23andMe files (2008-2011) use genome build 36 positions. Position matching and the ClinVar scan need
        build 37 (GRCh37) positions, so both are skipped for those files. Markers read by rsID or exact ID are unaffected. */
     var build36 = /build 36(?!\d)/.test(head);
-    if (vendor === '23andMe' && !build36) Object.keys(cands).forEach(function (rsid) {
+    /* Files on the newer GRCh38 map are handled the same way: positions would not match the library's GRCh37 ones. */
+    var build38 = /build 38(?!\d)|grch38|hg38/.test(head);
+    if (vendor === '23andMe' && !build36 && !build38) Object.keys(cands).forEach(function (rsid) {
       if (genotypes[rsid]) return;
       var list = cands[rsid], byKey = Object.create(null);
       list.forEach(function (x) {
@@ -102,7 +116,7 @@
       if (ks.length === 1) { byKey[ks[0]].byPosition = true; genotypes[rsid] = byKey[ks[0]]; }
       else if (!ks.length && list.every(function (x) { return x.g.noCall; })) genotypes[rsid] = { noCall: true };
     });
-    return { format: format, vendor: vendor, rowsRead: rows, genotypes: genotypes, header: header.slice(0, 12), build36: build36 };
+    return { format: format, vendor: vendor, rowsRead: rows, genotypes: genotypes, header: header.slice(0, 12), build36: build36, build38: build38 };
   }
 
   /* ---------- scoring ---------- */
@@ -131,6 +145,7 @@
     if (!map) return parsed.genotypes[rsid] ? { skip: true } : { none: true };
     var rows = map.ids.filter(function (id) { return parsed.genotypes[id]; });
     if (!rows.length) return parsed.genotypes[rsid] ? { skip: true } : { none: true };
+    if (rows.some(function (id) { return parsed.genotypes[id].conflict; })) return { g: { conflict: true } };
     var calls = rows.filter(function (id) { return !parsed.genotypes[id].noCall; });
     if (!calls.length) return { g: { noCall: true } };
     var keys = {}, first = null;
@@ -156,6 +171,7 @@
       g = x.g;
     }
     if (!g) return Object.assign(base, { coverage: 'not_on_file' });
+    if (g.conflict) return Object.assign(base, { coverage: 'conflicting' });
     if (g.noCall) return Object.assign(base, { coverage: 'no_call' });
     var r = resolve(g.alleles, [m.alleles.normal, m.alleles.variant], m.palindromic);
     if (!r) return Object.assign(base, { coverage: 'unrecognized', genotype: g.alleles.join('') });
@@ -171,7 +187,7 @@
   function scoreComposite(c, parsed) {
     var base = { id: c.id, kind: 'composite', category: c.category, name: c.name, gene: c.gene,
       rsid: c.rsids.join('+'), caveat: c.caveat, about: c.about, verifyLevel: c.verify.level, tier: c.tier };
-    var keys = [], any = false, noCall = false, bad = false, skipped = false;
+    var keys = [], any = false, noCall = false, bad = false, skipped = false, conflict = false;
     c.rsids.forEach(function (rs) {
       var g = parsed.genotypes[rs], al = c.alleleSets[rs];
       if (isIndel(al)) {
@@ -183,11 +199,14 @@
         if (x.rareTwoCopy && !g.noCall && g.alleles[0] === g.alleles[1] && g.alleles[0] === al[1]) { skipped = true; keys.push(null); return; }
       }
       if (!g) { keys.push(null); return; }
+      if (g.conflict) { keys.push(null); conflict = true; return; }
       if (g.noCall) { keys.push(null); noCall = true; return; }
       var r = resolve(g.alleles, al, isPal(al));
       if (!r) { bad = true; keys.push(null); return; }
       keys.push(r.key); any = true;
     });
+    /* a combined reading is never given from part of the data when one of its positions has conflicting calls */
+    if (conflict) return Object.assign(base, { coverage: 'conflicting' });
     if (bad) return Object.assign(base, { coverage: 'unrecognized' });
     if (!any) return Object.assign(base, { coverage: skipped ? 'not_read' : (noCall ? 'no_call' : 'not_on_file') });
     /* Rules are keyed by every position's sorted genotype joined with "|" (2 or more positions).
@@ -199,7 +218,7 @@
     if (full) e = val(c.rules[keys.join('|')]) || val(c.rules[keys[0] + '|*']);
     if (!e && !full) e = val(c.rules[keys.map(function (k) { return k || '?'; }).join('|')]);
     if (!e && keys[0] && c.partial && c.partial[c.rsids[0]]) e = c.partial[c.rsids[0]][keys[0]] || null;
-    if (!e && keys[0] && !full && c.rules[keys[0] + '|*']) e = c.rules[keys[0] + '|*'];
+    if (!e && keys[0] && !full && c.rules[keys[0] + '|*'] !== undefined) e = val(c.rules[keys[0] + '|*']);
     if (!e) return Object.assign(base, { coverage: skipped ? 'not_read' : 'partial_unresolved' });
     return Object.assign(base, { coverage: 'ok', genotype: keys.map(function (k) { return k || '?'; }).join(' / '), status: e[0], text: e[1],
       partial: !full && c.rules[(keys[0] || '') + '|*'] === undefined });
@@ -215,13 +234,14 @@
   var SCAN_TWO = 'Two copies of a variant that ClinVar lists as pathogenic. Confirm with a clinical test and see a genetic counselor.';
   function scanClinvar(lib, parsed) {
     var sc = lib.clinvarScan, out = [];
-    if (!sc || parsed.build36) return out;
+    if (!sc || parsed.build36 || parsed.build38) return out;
     sc.variants.forEach(function (v) {
       var g = parsed.genotypes[v.rs];
       if (!g) return;
       var base = { id: 'CV_' + v.rs, kind: 'scan', category: 'clinvar_scan', name: v.name, gene: v.gene, rsid: v.rs, about: v.about, verifyLevel: 'clinvar', tier: 'high',
         caveat: 'ClinVar: Pathogenic, ' + v.stars + ' stars, snapshot ' + sc.meta.snapshot + '. Listed for: ' + (v.conditions.join('; ') || 'see ClinVar') + '. ' + carriers(v.af) +
           ' A finding should be confirmed with a clinical test before you act on it.' };
+      if (g.conflict) { out.push(Object.assign(base, { coverage: 'conflicting' })); return; }
       if (g.noCall) { out.push(Object.assign(base, { coverage: 'no_call' })); return; }
       var al = g.alleles, exact = normChr(g.chr) === v.chr && Number(g.pos) === v.pos &&
         al.every(function (a) { return a === v.ref || a === v.alt; });
@@ -297,13 +317,23 @@
       notCovered: lib.notCovered, scan: lib.clinvarScan ? { snapshot: lib.clinvarScan.meta.snapshot, variants: lib.clinvarScan.variants.length } : null };
   }
 
+  /* Adds report.coverage.conflicting: results not given because the file lists the same marker twice with
+     different calls. Hidden sensitive categories stay hidden, as for the other coverage lists. */
+  function reportWithChecks(lib, scored, opts) {
+    var report = buildReport(lib, scored, opts), reveal = new Set((opts || {}).revealCategories || []);
+    var sensitive = new Set(lib.categories.filter(function (c) { return c.sensitive; }).map(function (c) { return c.id; }));
+    report.coverage.conflicting = scored.filter(function (r) { return r.coverage === 'conflicting' && (!sensitive.has(r.category) || reveal.has(r.category)); })
+      .map(function (r) { return r.name; });
+    return report;
+  }
+
   function analyze(lib, text, opts) {
     var parsed = parse(text, libraryRsids(lib), positionIndex(lib));
     var scored = score(lib, parsed);
-    var report = buildReport(lib, scored, opts);
-    report.file = { vendor: parsed.vendor, format: parsed.format, rowsRead: parsed.rowsRead, build36: !!parsed.build36 };
+    var report = reportWithChecks(lib, scored, opts);
+    report.file = { vendor: parsed.vendor, format: parsed.format, rowsRead: parsed.rowsRead, build36: !!parsed.build36, build38: !!parsed.build38 };
     return { parsed: parsed, scored: scored, report: report };
   }
 
-  return { parse: parse, positionIndex: positionIndex, score: score, buildReport: buildReport, analyze: analyze, libraryRsids: libraryRsids };
+  return { parse: parse, positionIndex: positionIndex, score: score, buildReport: reportWithChecks, analyze: analyze, libraryRsids: libraryRsids };
 });
