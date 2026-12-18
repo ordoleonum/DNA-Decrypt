@@ -1,6 +1,6 @@
 # Builds the app and the Windows program from the source files:
 #   app\page.html (layout), app\styles.css, app\app.js (interface), app\zip.js (zip reader),
-#   engine\engine.js and library\markers.json
+#   engine\engine.js and library\markers.json, plus the version number from VERSION
 #   ->  dist\DNA-Health-Report.html  ->  dist\DNA-Decrypt.exe (C# compiler built into Windows)
 # Edit the source files, never the files in dist\ (they are rebuilt every time and are not kept in git).
 # Run:  powershell -ExecutionPolicy Bypass -File build_exe.ps1
@@ -9,6 +9,18 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc  = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 if (-not (Test-Path $csc)) { throw 'The .NET Framework C# compiler (csc.exe) was not found.' }
+
+# The version number lives only in the VERSION file. The build date is the last commit's date, so rebuilding the
+# same commit gives the same files.
+$version = [System.IO.File]::ReadAllText((Join-Path $here 'VERSION')).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must look like 1.2.3 (found '$version')." }
+$buildDate = $null
+try { if (Get-Command git -ErrorAction SilentlyContinue) { $buildDate = "$(& git -C $here log -1 --format=%cs 2>$null)".Trim() } } catch { $buildDate = $null }
+if ($buildDate -notmatch '^\d{4}-\d{2}-\d{2}$') { $buildDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd') }
+Write-Host "Version $version, build date $buildDate"
+if (-not ([System.IO.File]::ReadAllText((Join-Path $here 'README.md')).Contains("Version $version "))) {
+    Write-Warning "README.md does not say 'Version $version' in its Status section."
+}
 
 $html = Join-Path $here 'dist\DNA-Health-Report.html'
 $src  = Join-Path $here 'launcher\Launcher.cs'
@@ -26,6 +38,8 @@ function Read-Part($rel) {
     return $s
 }
 $page = (Read-Part 'app\page.html') + "`n"
+foreach ($k in '{{VERSION}}', '{{BUILD_DATE}}') { if (-not $page.Contains($k)) { throw "app\page.html is missing the $k placeholder." } }
+$page = $page.Replace('{{VERSION}}', $version).Replace('{{BUILD_DATE}}', $buildDate)
 # The library is stored indented (readable diffs); line breaks and indentation are dropped when embedding.
 # JSON strings cannot contain raw line breaks, so this never changes the data.
 $json = [System.Text.RegularExpressions.Regex]::Replace([System.IO.File]::ReadAllText((Join-Path $here 'library\markers.json'), $utf8).Trim(), '\r?\n *', '').Replace('</', '<\/')
@@ -80,12 +94,20 @@ if (-not (Test-Path $ico)) {
     $w.Close()
 }
 
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu `
-    "/out:$out" "/win32icon:$ico" `
-    "/resource:$html,DNA-Health-Report.html" `
-    /reference:System.Windows.Forms.dll `
-    $src
-if ($LASTEXITCODE -ne 0) { throw "Compile failed ($LASTEXITCODE)" }
+# The .exe's version details come from VERSION too, through a small generated source file.
+$info = Join-Path ([System.IO.Path]::GetTempPath()) ("DNADecrypt-version-" + [guid]::NewGuid().ToString('N') + '.cs')
+[System.IO.File]::WriteAllText($info, (
+    "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]`n" +
+    "[assembly: System.Reflection.AssemblyFileVersion(`"$version.0`")]`n" +
+    "[assembly: System.Reflection.AssemblyInformationalVersion(`"$version`")]`n"), $utf8)
+try {
+    & $csc /nologo /target:winexe /optimize+ /platform:anycpu `
+        "/out:$out" "/win32icon:$ico" `
+        "/resource:$html,DNA-Health-Report.html" `
+        /reference:System.Windows.Forms.dll `
+        $src $info
+    if ($LASTEXITCODE -ne 0) { throw "Compile failed ($LASTEXITCODE)" }
+} finally { Remove-Item $info -ErrorAction SilentlyContinue }
 Write-Host "Built $out ($([Math]::Round((Get-Item $out).Length / 1KB)) KB)"
 
 # Optional code signing. Uses a code-signing certificate for "CN=ordoleonum" in the current user's certificate store,
