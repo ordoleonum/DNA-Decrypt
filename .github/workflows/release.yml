@@ -1,0 +1,91 @@
+# Builds, signs and drafts a GitHub release when a version tag is pushed:
+#   1. update VERSION and the README's "Version X.Y.Z" line, commit, then
+#   2. git tag v0.1.6 && git push origin v0.1.6
+# The release is created as a DRAFT with both files and SHA256SUMS.txt attached. Write the release notes, check
+# it, then press Publish on GitHub. No DNA files are used.
+#
+# Signing: if the CODESIGN_PFX_BASE64 and CODESIGN_PFX_PASSWORD repository secrets are set (see
+# tools/make_signing_cert.ps1 -ForCI), the .exe is signed and timestamped with that certificate. Without them the
+# draft is built unsigned and says so.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      HAS_SIGNING_CERT: ${{ secrets.CODESIGN_PFX_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Tag matches VERSION and README
+        run: python tools/check_version.py
+
+      - name: Engine tests
+        run: node engine/tests/run_tests.js
+
+      - name: Library structure check
+        run: python tools/check_library.py
+
+      - name: Import the code-signing certificate
+        if: env.HAS_SIGNING_CERT == 'true'
+        shell: powershell
+        env:
+          PFX: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          [System.IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:PFX))
+          $pw = ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force
+          Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password $pw | Out-Null
+          Remove-Item $path
+
+      - name: Build (and sign) DNA-Decrypt.exe
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File build_exe.ps1
+
+      - name: Checksums and draft release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $files = 'dist\DNA-Decrypt.exe', 'dist\DNA-Health-Report.html'
+          $sums = foreach ($f in $files) { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $(Split-Path $f -Leaf)" }
+          [System.IO.File]::WriteAllText('dist\SHA256SUMS.txt', (($sums -join "`n") + "`n"))
+          $sig = Get-AuthenticodeSignature 'dist\DNA-Decrypt.exe'
+          if ($sig.SignerCertificate) {
+            $signing = "Signed by $($sig.SignerCertificate.Subject) (self-signed), certificate thumbprint ``$($sig.SignerCertificate.Thumbprint)``."
+          } else {
+            $signing = '**Unsigned build** (no signing certificate is set up in this repository).'
+          }
+          $notes = @(
+            '_Draft built by GitHub Actions from ' + $tag + ' (' + $env:GITHUB_SHA.Substring(0, 7) + '). Write the release notes here, then publish._',
+            '',
+            '### Verify your download',
+            $signing,
+            '',
+            'SHA256 checksums (also in SHA256SUMS.txt). In PowerShell: `Get-FileHash .\DNA-Decrypt.exe`',
+            '```',
+            ($sums -join "`n"),
+            '```'
+          ) -join "`n"
+          [System.IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.md", $notes)
+          gh release create $tag @files 'dist\SHA256SUMS.txt' --draft --title "DNA Decrypt $tag" --notes-file "$env:RUNNER_TEMP\notes.md"
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
