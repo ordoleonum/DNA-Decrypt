@@ -1,6 +1,6 @@
 {
  "meta": {
-  "libraryVersion": "0.1.5",
+  "libraryVersion": "0.1.6",
   "generated": "2026-12-18",
   "strand": "forward (GRCh37). The engine auto-flips non-palindromic genotypes reported on the opposite strand.",
   "statuses": {
