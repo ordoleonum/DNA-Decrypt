@@ -219,6 +219,10 @@ general reader. Add more with `trait(...)` in `library/build_library.py`.
   skipped, because both need build 37 positions.
 - Markers whose strand, notation or effect direction was inferred have `verify.level = "inferred"` and are marked with
   a dagger in the report (`CONFIG.showUnverifiedFlag` in the app).
+- `notOn` lists the chips known not to carry a marker ("AncestryDNA", "23andMe v5"). When such a marker is missing
+  from a file of that vendor, the report says its absence is expected. An empty list is not a promise the marker is on
+  every chip. `refs` links each marker to its dbSNP and ClinVar pages (plus GWAS Catalog and the CPIC guideline list
+  where relevant), and combined readings carry `sources`, the published work their interpretation was checked against.
 - Not covered on purpose: Rh type, haplogroups/ancestry, Lynch/CDH1 genes, most BRCA variants (see `notCovered` in the library).
 
 ## Report layout

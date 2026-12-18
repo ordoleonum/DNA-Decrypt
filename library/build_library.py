@@ -840,12 +840,45 @@ assert not set(TIER)-{x['id'] for x in M+COMPOSITES}, set(TIER)-{x['id'] for x i
 import re as _re
 _DROP=[r'Not on AncestryDNA arrays; typically on 23andMe\.',r'Not on AncestryDNA arrays;\s*',r'Not on AncestryDNA arrays\.',r'Not on 23andMe v5 arrays\.',
        r'A/T marker: strand cannot be auto-checked\.',r'Direction of effect based on published associations\.',r'; direction based on published associations']
+# Chip coverage is kept as data instead: `notOn` lists the chips known not to carry the marker, taken from the
+# source caveat before it is cleaned. An empty list means no chip is known to lack it (not a guarantee it is on both).
+_NOT_ON=[('AncestryDNA',r'Not on AncestryDNA arrays|Not available from AncestryDNA files'),('23andMe v5',r'Not on 23andMe v5 arrays')]
 for x in M+COMPOSITES:
     c=x['caveat']
+    x['notOn']=[chip for chip,pat in _NOT_ON if _re.search(pat,c)]
     for d in _DROP: c=_re.sub(d,'',c)
     c=_re.sub(r'\s+',' ',c).strip()
     if c and c[0].islower(): c=c[0].upper()+c[1:]
     x['caveat']=c
+# Where to check each result: lookup pages built from the rsID (dbSNP and ClinVar always; GWAS Catalog and the CPIC
+# guideline list where the category's sources name them), plus the published sources the combined readings were
+# checked against (see the comment above COMPOSITES' combined readings). No reference is invented: links are lookups.
+def _links(rsids,hint):
+    out=[]
+    for r in rsids:
+        if not r.startswith('rs'): continue
+        out.append(dict(label='dbSNP '+r,url='https://www.ncbi.nlm.nih.gov/snp/'+r))
+        out.append(dict(label='ClinVar '+r,url='https://www.ncbi.nlm.nih.gov/clinvar/?term='+r))
+        if 'GWAS' in hint: out.append(dict(label='GWAS Catalog '+r,url='https://www.ebi.ac.uk/gwas/variants/'+r))
+    if 'CPIC' in hint or 'PharmGKB' in hint: out.append(dict(label='CPIC guidelines',url='https://cpicpgx.org/guidelines/'))
+    return out
+COMPOSITE_SOURCES={
+ 'CYP2C19_TYPE':['CPIC guideline for CYP2C19'],'CYP2C9_TYPE':['CPIC guideline for CYP2C9'],
+ 'THIOPURINE_COMBINED':['CPIC guideline for thiopurines (TPMT, NUDT15)'],'WARFARIN_COMBINED':['FDA warfarin label, genotype dosing table'],
+ 'CLOT_COMBINED':['Emmerich et al. 2001 (factor V Leiden + prothrombin)','FinnGen / UK Biobank study, 2024'],
+ 'HFE_COMBINED':['Danish study of 6,020 men (HFE genotypes)'],'MUTYH_COMBINED':['Nielsen et al. 2009','MUTYH meta-analysis'],
+ 'CF_COMBINED':['R117H poly-T literature (CFTR)'],'TAYSACHS_COMBINED':['Neudorfer et al. 2005 (late-onset Tay-Sachs)'],
+ 'HBB_COMBINED':['HbSC disease reviews'],'A1AT_COMBINED':['Alpha-1 antitrypsin PI*SZ registry data'],
+ 'CELIAC_COMBINED':['Monsuur et al. 2008 (celiac tag SNPs)'],'AMD_COMBINED':['CFH / ARMS2 meta-analyses'],
+ 'ALCOHOL_COMBINED':['Lee et al. 2008 (ALDH2 / ADH1B)'],'MTHFR_COMBINED':['ACMG 2013 practice guideline (MTHFR)'],
+ 'RED_HAIR_COMBINED':['MC1R R/R studies'],'BCMO1_COMBINED':['Leung et al. 2009 (BCMO1)'],'HAIRLOSS_COMBINED':['Richards et al. 2008 (hair loss)'],
+ 'DPYD_TYPE':['CPIC guideline for DPYD'],'CYP2D6_TYPE':['CPIC CYP2D6 activity-score method'],'CYP2B6_TYPE':['CPIC guideline for CYP2B6 (efavirenz)'],
+ 'CYP3A5_TYPE':['CPIC guideline for CYP3A5 (tacrolimus)'],'UGT1A1_TYPE':['CPIC guideline for UGT1A1 (atazanavir)']}
+assert not set(COMPOSITE_SOURCES)-{c['id'] for c in COMPOSITES}, set(COMPOSITE_SOURCES)-{c['id'] for c in COMPOSITES}
+for m in M: m['refs']=_links([m['rsid']],m['sourceHint'])
+for c in COMPOSITES:
+    c['refs']=_links(c['rsids'],HINT[c['category']])
+    c['sources']=COMPOSITE_SOURCES.get(c['id'],[])
 # Plain-English background (library/explanations.py), shown after each result.
 assert not set(ABOUT)-{x['id'] for x in M+COMPOSITES}, 'explanation for unknown id: '+str(set(ABOUT)-{x['id'] for x in M+COMPOSITES})
 for x in M+COMPOSITES:
@@ -897,8 +930,8 @@ if os.path.exists(_pp):
 with open(os.path.join(here,'markers.json'),'w',encoding='utf-8',newline='\n') as f:
     json.dump(out,f,indent=1,ensure_ascii=False)
 with open(os.path.join(here,'library_review.csv'),'w',newline='',encoding='utf-8') as f:
-    w=csv.writer(f); w.writerow(['id','category','name','gene','rsid','normal_allele','variant_allele','palindromic','sensitive_category','verify_level','verify_note','source_hint','caveat'])
+    w=csv.writer(f); w.writerow(['id','category','name','gene','rsid','normal_allele','variant_allele','palindromic','sensitive_category','verify_level','verify_note','source_hint','caveat','not_on','sources'])
     sens={i:s for i,n,s in CATS}
-    for m in M: w.writerow([m['id'],m['category'],m['name'],m['gene'],m['rsid'],m['alleles']['normal'],m['alleles']['variant'],m['palindromic'],sens[m['category']],m['verify']['level'],m['verify']['note'],m['sourceHint'],m['caveat']])
-    for c in COMPOSITES: w.writerow([c['id'],c['category'],c['name'],c['gene'],'+'.join(c['rsids']),'','', '',c['sensitive'],c['verify']['level'],c['verify']['note'],HINT[c['category']],c['caveat']])
+    for m in M: w.writerow([m['id'],m['category'],m['name'],m['gene'],m['rsid'],m['alleles']['normal'],m['alleles']['variant'],m['palindromic'],sens[m['category']],m['verify']['level'],m['verify']['note'],m['sourceHint'],m['caveat'],';'.join(m['notOn']),''])
+    for c in COMPOSITES: w.writerow([c['id'],c['category'],c['name'],c['gene'],'+'.join(c['rsids']),'','', '',c['sensitive'],c['verify']['level'],c['verify']['note'],HINT[c['category']],c['caveat'],';'.join(c['notOn']),'; '.join(c['sources'])])
 print(len(M),'markers,',len(COMPOSITES),'composites,',len(SCAN['variants']) if SCAN else 0,'ClinVar scan variants')
